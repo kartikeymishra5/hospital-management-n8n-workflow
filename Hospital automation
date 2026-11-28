@@ -1,0 +1,498 @@
+{
+  "name": "Hospital Management Intake & Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hospital-patient-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "22600948-5763-4287-a612-8691e938fb5d",
+      "name": "Patient Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -112,
+        320
+      ],
+      "webhookId": "b6958caa-0708-4c77-8424-6146cc42a2f8"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "patient-name",
+              "name": "patientName",
+              "type": "string",
+              "value": "={{ $json.body?.patientName ?? $json.patientName ?? \"Unknown Patient\" }}"
+            },
+            {
+              "id": "patient-age",
+              "name": "age",
+              "type": "number",
+              "value": "={{ Number.isFinite(Number($json.body?.age ?? $json.age)) && String($json.body?.age ?? $json.age).trim() !== '' ? Number($json.body?.age ?? $json.age) : 0 }}"
+            },
+            {
+              "id": "department-name",
+              "name": "department",
+              "type": "string",
+              "value": "={{ $json.body?.department ?? $json.department ?? \"General Medicine\" }}"
+            },
+            {
+              "id": "patient-symptoms",
+              "name": "symptoms",
+              "type": "string",
+              "value": "={{ $json.body?.symptoms ?? $json.symptoms ?? \"\" }}"
+            },
+            {
+              "id": "severity-score",
+              "name": "severityScore",
+              "type": "number",
+              "value": "={{ Number.isFinite(Number($json.body?.severityScore ?? $json.severityScore)) && String($json.body?.severityScore ?? $json.severityScore).trim() !== '' ? Number($json.body?.severityScore ?? $json.severityScore) : 1 }}"
+            },
+            {
+              "id": "preferred-date",
+              "name": "preferredDate",
+              "type": "string",
+              "value": "={{ $json.body?.preferredDate ?? $json.preferredDate ?? $today.toISODate() }}"
+            },
+            {
+              "id": "received-at",
+              "name": "receivedAt",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fa1546d7-2ec5-40b3-ab58-544cd211721b",
+      "name": "Normalize Patient Intake",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        112,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "severity-threshold",
+              "leftValue": "={{ $json.severityScore }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8bc60a9e-a21f-4524-ba08-445e2246ad74",
+      "name": "Check Emergency Triage",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        352,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "triage-level-er",
+              "name": "triageLevel",
+              "value": "EMERGENCY_ER",
+              "type": "string"
+            },
+            {
+              "id": "assigned-ward-er",
+              "name": "assignedWard",
+              "value": "Emergency Trauma & ER",
+              "type": "string"
+            },
+            {
+              "id": "sla-minutes-er",
+              "name": "slaMinutes",
+              "value": 5,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "8ec48be9-6e02-4469-8651-56af906449b5",
+      "name": "Assign Emergency ER Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        176
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d0335d38-4adb-4be4-8c4c-8633ae6d0783",
+      "name": "Merge Triage Decisions",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        864,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "triage-level-opd",
+              "name": "triageLevel",
+              "value": "STANDARD_OPD",
+              "type": "string"
+            },
+            {
+              "id": "assigned-ward-opd",
+              "name": "assignedWard",
+              "value": "={{ $json.department + \" OPD\" }}",
+              "type": "string"
+            },
+            {
+              "id": "sla-minutes-opd",
+              "name": "slaMinutes",
+              "value": 60,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "202fa6b0-d048-4f54-b951-075428f79611",
+      "name": "Assign Standard OPD Slot",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"queued\", \"patientName\": $json.patientName, \"triageLevel\": $json.triageLevel, \"assignedWard\": $json.assignedWard, \"slaMinutes\": $json.slaMinutes, \"preferredDate\": $json.preferredDate } }}",
+        "options": {}
+      },
+      "id": "6d72ba6d-5942-4cb0-930b-a0033bd3f602",
+      "name": "Respond to Intake Client",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1104,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Hospital Patient Intake & Triage\\nNormalizes intake webhooks, routes ER (severity >= 8) vs. OPD, emails ER alerts via Gmail, logs all cases to the `hospital_patient_intake` Data Table, and returns JSON triage responses.",
+        "height": 560,
+        "width": 1240,
+        "color": 4
+      },
+      "id": "d7b04b6f-32a0-4af4-a18d-3e31aaf335d9",
+      "name": "Sticky Note a2b779d1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        144,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Patient Intake Webhook').item.json.body?.alertEmail ?? $('Patient Intake Webhook').item.json.alertEmail ?? \"mkartikey81@gmail.com\" }}",
+        "subject": "=[EMERGENCY ER] {{ $json.patientName }} - {{ $json.department }} (Severity {{ $json.severityScore }}/10)",
+        "message": "=<h2>Emergency ER Triage Alert</h2><p><strong>Patient:</strong> {{ $json.patientName }} (Age: {{ $json.age }})</p><p><strong>Department:</strong> {{ $json.department }}</p><p><strong>Severity Score:</strong> {{ $json.severityScore }}/10</p><p><strong>Symptoms:</strong> {{ $json.symptoms || \"Not specified\" }}</p><p><strong>Assigned Ward:</strong> {{ $json.assignedWard }}</p><p><strong>Response SLA:</strong> {{ $json.slaMinutes }} minutes</p><p><strong>Received At:</strong> {{ $json.receivedAt }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a4284455-5b25-4020-9294-5aa646fe7c73",
+      "name": "Send Emergency ER Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        864,
+        96
+      ],
+      "webhookId": "75e09d56-f61f-4dca-be98-15682e771dc3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WulDyKvAQEQ2vGcr",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "hospital_patient_intake",
+          "mode": "list",
+          "value": "1TJAU8YdUvn3IfEt"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "patient_name",
+              "id": "patient_name",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "age",
+              "id": "age",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "department",
+              "id": "department",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "symptoms",
+              "id": "symptoms",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "severity_score",
+              "id": "severity_score",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "triage_level",
+              "id": "triage_level",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "assigned_ward",
+              "id": "assigned_ward",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "sla_minutes",
+              "id": "sla_minutes",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "preferred_date",
+              "id": "preferred_date",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "received_at",
+              "id": "received_at",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "age": "={{ $json.age }}",
+            "assigned_ward": "={{ $json.assignedWard }}",
+            "department": "={{ $json.department }}",
+            "patient_name": "={{ $json.patientName }}",
+            "preferred_date": "={{ $json.preferredDate }}",
+            "received_at": "={{ $json.receivedAt }}",
+            "severity_score": "={{ $json.severityScore }}",
+            "sla_minutes": "={{ $json.slaMinutes }}",
+            "symptoms": "={{ $json.symptoms }}",
+            "triage_level": "={{ $json.triageLevel }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "94b9c1e7-2478-47c5-a85a-8f0fa0ac623b",
+      "name": "Log Patient Intake",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        464
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Patient Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Patient Intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Patient Intake": {
+      "main": [
+        [
+          {
+            "node": "Check Emergency Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Emergency Triage": {
+      "main": [
+        [
+          {
+            "node": "Assign Emergency ER Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assign Standard OPD Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Emergency ER Queue": {
+      "main": [
+        [
+          {
+            "node": "Merge Triage Decisions",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Emergency ER Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Triage Decisions": {
+      "main": [
+        [
+          {
+            "node": "Respond to Intake Client",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Patient Intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Standard OPD Slot": {
+      "main": [
+        [
+          {
+            "node": "Merge Triage Decisions",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "11ec1de0-bba3-416f-bc10-677411533675",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "89b0fe523112cd6f675185dbc645359c8c79e44ee137654e89d09e88c1cdabd1"
+  },
+  "nodeGroups": [
+    {
+      "id": "1700a15d-bf10-42fd-a7e5-4ea3095966ed",
+      "name": "Intake & Triage Routing",
+      "nodeIds": [
+        "fa1546d7-2ec5-40b3-ab58-544cd211721b",
+        "8bc60a9e-a21f-4524-ba08-445e2246ad74",
+        "8ec48be9-6e02-4469-8651-56af906449b5",
+        "202fa6b0-d048-4f54-b951-075428f79611",
+        "a4284455-5b25-4020-9294-5aa646fe7c73",
+        "d0335d38-4adb-4be4-8c4c-8633ae6d0783",
+        "6d72ba6d-5942-4cb0-930b-a0033bd3f602",
+        "94b9c1e7-2478-47c5-a85a-8f0fa0ac623b"
+      ],
+      "description": "Normalizes patient intake, routes ER vs OPD, sends emergency Gmail alerts, logs to Data Table, and replies to webhook"
+    }
+  ],
+  "id": "0aVP99kRVBP61dDC",
+  "tags": []
+}
